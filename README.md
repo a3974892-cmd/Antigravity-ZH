@@ -21,7 +21,7 @@ Antigravity 客户端其实已经打包了 16 种语言的界面文案（简体�
 
 1. 从 `language_server.exe` 里把官方界面资源抽出来，放到 `%LOCALAPPDATA%\antigravity-zh\webui`
 2. 在抽出来的 `main.js` 里改一处，把语言包开关从"跟随实验"改成"开启"
-3. 让客户端启动 `language_server` 时带上 `--locale zh-CN` 和 `--web_bundle_path`
+3. 让客户端启动 `language_server` 时带上 `--locale zh-CN`（繁体为 `zh-TW`）和 `--web_bundle_path`
 
 语言包文件本身不做任何修改。
 
@@ -35,6 +35,14 @@ Antigravity 客户端其实已经打包了 16 种语言的界面文案（简体�
 第一次运行可能会有 SmartScreen 提示，点"更多信息"→"仍要运行"。
 
 想换回英文，双击 `卸载-恢复英文.cmd`。
+
+### 繁体中文
+
+客户端里同样自带官方繁体中文语言包（`zh-TW`，台湾用语，不是简转繁）。第 3 步改成双击 `一鍵安裝繁體中文.cmd` 即可，其他步骤相同。
+
+- 简体和繁体可以直接互相覆盖安装，双击另一个即可切换
+- 卸载同样用 `卸载-恢复英文.cmd`
+- 在 Antigravity 2.41.3 上测试
 
 ## 适用范围
 
@@ -92,6 +100,12 @@ tools\
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\install-zh.ps1 -AppDir "D:\Apps\Antigravity"
+```
+
+安装繁体中文加 `-Locale zh-TW`（默认 `zh-CN`）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\install-zh.ps1 -Locale zh-TW
 ```
 
 ## 致谢

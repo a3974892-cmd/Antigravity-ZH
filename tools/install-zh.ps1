@@ -1,11 +1,15 @@
 ﻿param(
     [string]$AppDir = '',
     [string]$WorkDir = '',
+    [ValidateSet('zh-CN', 'zh-TW')]
+    [string]$Locale = 'zh-CN',
     [switch]$NoPause
 )
 
 $ErrorActionPreference = 'Stop'
-$Host.UI.RawUI.WindowTitle = 'Antigravity 简体中文界面 - 安装'
+$LangName = if ($Locale -eq 'zh-TW') { '繁体中文' } else { '简体中文' }
+$CmdName  = if ($Locale -eq 'zh-TW') { '一鍵安裝繁體中文' } else { '一键安装中文' }
+$Host.UI.RawUI.WindowTitle = ('Antigravity {0}界面 - 安装' -f $LangName)
 
 . (Join-Path $PSScriptRoot 'common.ps1')
 
@@ -16,7 +20,7 @@ $WebUiOld     = Join-Path $WorkDir 'webui.old'
 
 Write-Host ''
 Write-Host '=========================================' -ForegroundColor Cyan
-Write-Host '  Antigravity 简体中文界面（安装）' -ForegroundColor Cyan
+Write-Host ('  Antigravity {0}界面（安装）' -f $LangName) -ForegroundColor Cyan
 Write-Host '  使用客户端自带的官方中文语言包' -ForegroundColor Cyan
 Write-Host '=========================================' -ForegroundColor Cyan
 Write-Host ''
@@ -156,9 +160,9 @@ Write-Host '· 从客户端中抽取官方界面资源 …'
 if (-not (Test-Path $WorkDir)) { New-Item -ItemType Directory -Path $WorkDir -Force | Out-Null }
 $zipPath = Join-Path $WorkDir 'webui.zip'
 
-$i18nPos = Find-Marker -Path $LsBin -Marker 'i18n/zh-CN.json'
+$i18nPos = Find-Marker -Path $LsBin -Marker "i18n/$Locale.json"
 if ($i18nPos -lt 0) {
-    Done $false '[失败] 这个版本没有自带简体中文语言包，无法汉化（没有改动任何文件）。'
+    Done $false ('[失败] 这个版本没有自带{0}语言包（i18n/{1}.json），无法汉化（没有改动任何文件）。' -f $LangName, $Locale)
 }
 
 $eocdMarker = 'PK' + [char]5 + [char]6
@@ -192,7 +196,7 @@ if (Test-Path $WebUiStaging) { Remove-Item $WebUiStaging -Recurse -Force }
 Expand-Archive -Path $zipPath -DestinationPath $WebUiStaging -Force
 Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
 
-foreach ($need in @('index.html', 'main.js', 'i18n\zh-CN.json')) {
+foreach ($need in @('index.html', 'main.js', "i18n\$Locale.json")) {
     if (-not (Test-Path (Join-Path $WebUiStaging $need))) {
         Remove-Staging
         Done $false ("[失败] 抽取结果不完整（缺少 {0}），没有改动客户端。" -f $need)
@@ -202,7 +206,7 @@ Write-Host '  界面资源：OK' -ForegroundColor DarkGray
 
 # ---------- 5. 打开 i18n 开关 ----------
 # 只把 dRe({enabled:<实验开关>, appConfigLocale:...}) 里的 enabled 改成 !0。
-# 语言本身由 --locale zh-CN 注入，不需要改 appConfigLocale。
+# 语言本身由 --locale（zh-CN 或 zh-TW）注入，不需要改 appConfigLocale。
 function Set-I18nEnabled {
     param([string]$Path)
     $t = [IO.File]::ReadAllText($Path)
@@ -355,7 +359,7 @@ function Add-LsArgsPatch {
         '    try {',
         "        const zhWebUi = $jsPath;",
         "        if (require('fs').existsSync(require('path').join(zhWebUi, 'index.html'))) {",
-        "            args.push('--locale', 'zh-CN', '--web_bundle_path', zhWebUi);",
+        "            args.push('--locale', '$Locale', '--web_bundle_path', zhWebUi);",
         '        }',
         '    }',
         '    catch (e) { /* 失败就保持原样 */ }',
@@ -444,7 +448,7 @@ if (Test-Path $OldAppDir) { Remove-Item $OldAppDir -Recurse -Force -ErrorAction 
 
 Write-Host ''
 Write-Host '安装完成，现在打开 Antigravity 就是中文界面。' -ForegroundColor Green
-Write-Host '（客户端自动更新后会变回英文，重新双击「一键安装中文」即可。）' -ForegroundColor DarkGray
+Write-Host ('（客户端自动更新后会变回英文，重新双击「{0}」即可。）' -f $CmdName) -ForegroundColor DarkGray
 Write-Host ("工作目录：{0}" -f $WorkDir) -ForegroundColor DarkGray
 if (-not $NoPause) { Read-Host '按回车退出' | Out-Null }
 exit 0
