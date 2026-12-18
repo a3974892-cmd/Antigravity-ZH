@@ -15,6 +15,9 @@ Antigravity 简体中文界面（v2）
 
 想换回英文：双击「卸载-恢复英文.cmd」。
 
+想要繁体中文：第 2 步改成双击「一鍵安裝繁體中文.cmd」。用的是客户端自带的
+官方繁体中文语言包（zh-TW，台湾用语）。简体、繁体可直接互相覆盖安装来切换。
+
 适用范围
 --------
 - Windows 10 / 11（64 位）
@@ -29,7 +32,7 @@ Antigravity 简体中文界面（v2）
 ------------
 1. resources\app.asar → 解包成 resources\app 目录，原文件改名为 app.asar.orig-zh
 2. 在 resources\app\dist\languageServer.js 里插入一小段：本机启动 language_server
-   时加上 --locale zh-CN 和 --web_bundle_path（客户端自己支持的参数）。
+   时加上 --locale zh-CN（繁体为 zh-TW）和 --web_bundle_path（客户端自己支持的参数）。
    WSL 和远程 SSH 主机上的 language_server 不加，那边保持英文界面。
 3. 从客户端里抽取官方界面资源到 %LOCALAPPDATA%\antigravity-zh\webui，
    只改一处：把官方语言包开关从「跟随实验」改为「开启」。语言包本身不改。
