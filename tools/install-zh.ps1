@@ -202,7 +202,7 @@ foreach ($need in @('index.html', 'main.js', 'i18n\zh-CN.json')) {
 Write-Host '  界面资源：OK' -ForegroundColor DarkGray
 
 # ---------- 5. 打开 i18n 开关 ----------
-# 2.42.0 在初始化之前还会转发 appConfigLocale:a.appConfigLocale。
+# 2.42.0 在初始化之前还会转发 appConfigLocale:a.appConfigLocale；2.43.0 会先把实验开关存进局部变量（如 enabled:fa）。
 # 只定位从 window.__APP_CONFIG__ 读语言的初始化对象，保留 storageService 和语言偏好。
 function Set-I18nEnabled {
     param([string]$Path)
@@ -283,7 +283,7 @@ function Set-I18nEnabled {
     if ($valStart -lt 0) { return 'notfound' }
     $value = $obj.Substring($valStart, $valEnd - $valStart).Trim()
     if ($value -in @('!0', 'true')) { return 'already' }
-    if ($value -notmatch '^[\w$]+\s*\([\s\S]*\)$') { return 'notfound' }
+    if ($value -notmatch '^(!1|false|[\w$]+(?:\??\.[\w$]+)*(?:\s*\([\s\S]*\))?)$') { return 'notfound' }
 
     $absStart = $open + 1 + $valStart
     $absEnd   = $open + 1 + $valEnd
