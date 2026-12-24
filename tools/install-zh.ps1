@@ -202,61 +202,39 @@ foreach ($need in @('index.html', 'main.js', 'i18n\zh-CN.json')) {
 Write-Host '  界面资源：OK' -ForegroundColor DarkGray
 
 # ---------- 5. 打开 i18n 开关 ----------
-# 2.42.0 在初始化之前还会转发 appConfigLocale:a.appConfigLocale。
-# 只定位从 window.__APP_CONFIG__ 读语言的初始化对象，保留 storageService 和语言偏好。
+# 2.42.0 在初始化之前还会转发 appConfigLocale:a.appConfigLocale；2.43.0 会先把实验开关存进局部变量（如 enabled:fa）；
+# 2.43.1 设置页组件也会读取 window.__APP_CONFIG__?.locale，但该对象没有 enabled 属性。
+# 只定位从 window.__APP_CONFIG__ 读语言且顶层含 enabled 属性的初始化对象，保留 storageService 和语言偏好。
 function Set-I18nEnabled {
     param([string]$Path)
     $t = [IO.File]::ReadAllText($Path)
 
     $anchors = [regex]::Matches($t, '\bappConfigLocale\s*:\s*window\.__APP_CONFIG__\?\.locale\b')
     if ($anchors.Count -eq 0) { return 'notfound' }
-    if ($anchors.Count -gt 1) { return 'ambiguous' }
-    $idx = $anchors[0].Index
 
-    # 只在初始化调用附近查找；结构变化时避免遍历整个压缩文件。
-    $lower = [Math]::Max(0, $idx - 1024)
-    $upper = [Math]::Min($t.Length, $idx + 1024)
-    $depth = 0; $open = -1
-    for ($i = $idx - 1; $i -ge $lower; $i--) {
-        $ch = $t[$i]
-        if ($ch -eq '}') { $depth++ }
-        elseif ($ch -eq '{') {
-            if ($depth -eq 0) { $open = $i; break } else { $depth-- }
+    $candidates = New-Object System.Collections.Generic.List[object]
+    $seenStarts = @{}
+
+    foreach ($anchor in $anchors) {
+        $idx = $anchor.Index
+
+        # 只在初始化调用附近查找；结构变化时避免遍历整个压缩文件。
+        $lower = [Math]::Max(0, $idx - 1024)
+        $upper = [Math]::Min($t.Length, $idx + 1024)
+        $depth = 0; $open = -1
+        for ($i = $idx - 1; $i -ge $lower; $i--) {
+            $ch = $t[$i]
+            if ($ch -eq '}') { $depth++ }
+            elseif ($ch -eq '{') {
+                if ($depth -eq 0) { $open = $i; break } else { $depth-- }
+            }
         }
-    }
-    if ($open -lt 0) { return 'notfound' }
+        if ($open -lt 0) { continue }
 
-    # 找到匹配的 '}'
-    $p = 0; $b = 0; $cD = 0; $inStr = $false; $q = [char]0; $close = -1
-    for ($i = $open + 1; $i -lt $upper; $i++) {
-        $ch = $t[$i]
-        if ($inStr) {
-            if ($ch -eq '\') { $i++ }
-            elseif ($ch -eq $q) { $inStr = $false }
-            continue
-        }
-        if ($ch -eq '"' -or $ch -eq "'") { $inStr = $true; $q = $ch; continue }
-        if ($ch -eq '(') { $p++; continue }
-        if ($ch -eq ')') { $p--; continue }
-        if ($ch -eq '[') { $b++; continue }
-        if ($ch -eq ']') { $b--; continue }
-        if ($ch -eq '{') { $cD++; continue }
-        if ($ch -eq '}') {
-            if ($p -eq 0 -and $b -eq 0 -and $cD -eq 0) { $close = $i; break }
-            $cD--; continue
-        }
-    }
-    if ($close -le $idx) { return 'notfound' }
-
-    $obj = $t.Substring($open + 1, $close - $open - 1)
-
-    # 找顶层的 enabled 属性
-    $start = 0; $p = 0; $b = 0; $cD = 0; $inStr = $false; $q = [char]0
-    $valStart = -1; $valEnd = -1
-    for ($i = 0; $i -le $obj.Length; $i++) {
-        $atEnd = ($i -eq $obj.Length)
-        if (-not $atEnd) {
-            $ch = $obj[$i]
+        # 找到匹配的 '}'
+        $p = 0; $b = 0; $cD = 0; $inStr = $false; $q = [char]0; $close = -1
+        for ($i = $open + 1; $i -lt $upper; $i++) {
+            $ch = $t[$i]
             if ($inStr) {
                 if ($ch -eq '\') { $i++ }
                 elseif ($ch -eq $q) { $inStr = $false }
@@ -268,26 +246,67 @@ function Set-I18nEnabled {
             if ($ch -eq '[') { $b++; continue }
             if ($ch -eq ']') { $b--; continue }
             if ($ch -eq '{') { $cD++; continue }
-            if ($ch -eq '}') { $cD--; continue }
-        }
-        if ($atEnd -or ($ch -eq ',' -and $p -eq 0 -and $b -eq 0 -and $cD -eq 0)) {
-            $seg = $obj.Substring($start, $i - $start)
-            $ci = $seg.IndexOf(':')
-            if ($ci -ge 0 -and $seg.Substring(0, $ci).Trim() -eq 'enabled') {
-                if ($valStart -ge 0) { return 'ambiguous' }
-                $valStart = $start + $ci + 1; $valEnd = $i
+            if ($ch -eq '}') {
+                if ($p -eq 0 -and $b -eq 0 -and $cD -eq 0) { $close = $i; break }
+                $cD--; continue
             }
-            $start = $i + 1
+        }
+        if ($close -le $idx) { continue }
+
+        $obj = $t.Substring($open + 1, $close - $open - 1)
+
+        # 找顶层的 enabled 属性
+        $start = 0; $p = 0; $b = 0; $cD = 0; $inStr = $false; $q = [char]0
+        $valStart = -1; $valEnd = -1
+        for ($i = 0; $i -le $obj.Length; $i++) {
+            $atEnd = ($i -eq $obj.Length)
+            if (-not $atEnd) {
+                $ch = $obj[$i]
+                if ($inStr) {
+                    if ($ch -eq '\') { $i++ }
+                    elseif ($ch -eq $q) { $inStr = $false }
+                    continue
+                }
+                if ($ch -eq '"' -or $ch -eq "'") { $inStr = $true; $q = $ch; continue }
+                if ($ch -eq '(') { $p++; continue }
+                if ($ch -eq ')') { $p--; continue }
+                if ($ch -eq '[') { $b++; continue }
+                if ($ch -eq ']') { $b--; continue }
+                if ($ch -eq '{') { $cD++; continue }
+                if ($ch -eq '}') { $cD--; continue }
+            }
+            if ($atEnd -or ($ch -eq ',' -and $p -eq 0 -and $b -eq 0 -and $cD -eq 0)) {
+                $seg = $obj.Substring($start, $i - $start)
+                $ci = $seg.IndexOf(':')
+                if ($ci -ge 0 -and $seg.Substring(0, $ci).Trim() -eq 'enabled') {
+                    if ($valStart -ge 0) { return 'ambiguous' }
+                    $valStart = $start + $ci + 1; $valEnd = $i
+                }
+                $start = $i + 1
+            }
+        }
+        if ($valStart -lt 0) { continue }
+
+        $absStart = $open + 1 + $valStart
+        $absEnd   = $open + 1 + $valEnd
+        if (-not $seenStarts.ContainsKey($absStart)) {
+            $seenStarts[$absStart] = $true
+            $candidates.Add([pscustomobject]@{
+                AbsStart = $absStart
+                AbsEnd   = $absEnd
+                Value    = $obj.Substring($valStart, $valEnd - $valStart).Trim()
+            })
         }
     }
-    if ($valStart -lt 0) { return 'notfound' }
-    $value = $obj.Substring($valStart, $valEnd - $valStart).Trim()
-    if ($value -in @('!0', 'true')) { return 'already' }
-    if ($value -notmatch '^[\w$]+\s*\([\s\S]*\)$') { return 'notfound' }
 
-    $absStart = $open + 1 + $valStart
-    $absEnd   = $open + 1 + $valEnd
-    $new = $t.Substring(0, $absStart) + '!0' + $t.Substring($absEnd)
+    if ($candidates.Count -eq 0) { return 'notfound' }
+    if ($candidates.Count -gt 1) { return 'ambiguous' }
+
+    $c = $candidates[0]
+    if ($c.Value -in @('!0', 'true')) { return 'already' }
+    if ($c.Value -notmatch '^(!1|false|[\w$]+(?:\??\.[\w$]+)*(?:\s*\([\s\S]*\))?)$') { return 'notfound' }
+
+    $new = $t.Substring(0, $c.AbsStart) + '!0' + $t.Substring($c.AbsEnd)
     [IO.File]::WriteAllText($Path, $new, (New-Object System.Text.UTF8Encoding($false)))
     return 'patched'
 }
